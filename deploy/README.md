@@ -143,3 +143,11 @@ sudo docker compose start app
 
 ## Remove everything
 Terminate the instance, check that its disk is deleted, and release the Elastic IP. An unused Elastic IP is still charged.
+
+## Give another account admin access
+
+Create the account on the website first. Then run this on the server, with the real username:
+
+```bash
+sudo docker compose exec app python -m app.make_admin USERNAME
+```

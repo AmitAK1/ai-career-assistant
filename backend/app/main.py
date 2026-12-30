@@ -1,12 +1,12 @@
 """HTTP API."""
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import BackgroundTasks, Cookie, Depends, FastAPI, HTTPException, Response, UploadFile
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import agent, auth, chat_store, config, db, jobs, matching, memory, resume
+from . import agent, auth, chat_store, config, dashboard, db, jobs, labels, matching, memory, resume
 from .llm import CallContext, LLMError
 
 COOKIE = "login"
@@ -31,6 +31,10 @@ class Question(BaseModel):
     text: str = Field(min_length=1, max_length=2000, pattern=r"\S")
 
 
+class Feedback(BaseModel):
+    rating: Literal["happy", "neutral", "not_happy"] | None
+
+
 def current_user(login: Annotated[str | None, Cookie()] = None) -> dict:
     user = auth.user_for_token(login) if login else None
     if not user:
@@ -39,6 +43,15 @@ def current_user(login: Annotated[str | None, Cookie()] = None) -> dict:
 
 
 User = Annotated[dict, Depends(current_user)]
+
+
+def current_admin(user: User) -> dict:
+    if not user["is_admin"]:
+        raise HTTPException(403, "Only admins can see this.")
+    return user
+
+
+ADMIN_ONLY = [Depends(current_admin)]
 
 
 def start_login(response: Response, body: Credentials) -> dict:
@@ -83,7 +96,7 @@ def me(user: User):
 
 @app.get("/api/messages")
 def messages(user: User, before_id: int | None = None):
-    return chat_store.history(user["id"], before_id)
+    return chat_store.history(user["id"], before_id, with_usage=user["is_admin"])
 
 
 @app.post("/api/messages")
@@ -97,8 +110,15 @@ def send_message(body: Question, user: User, background: BackgroundTasks):
     except LLMError as error:
         raise HTTPException(503, str(error)) from None
     background.add_task(memory.update, user["id"], conversation_id)
-    return save_reply(conversation_id, question_id, reply.text,
+    background.add_task(labels.label_new_questions)
+    return save_reply(user, conversation_id, question_id, reply.text,
                       {"sources": reply.sources, "jobs": reply.jobs})
+
+
+@app.put("/api/messages/{message_id}/feedback", status_code=204)
+def give_feedback(message_id: int, body: Feedback, user: User):
+    if not chat_store.set_feedback(user["id"], message_id, body.rating):
+        raise HTTPException(404, "Message not found.")
 
 
 @app.post("/api/resume")
@@ -109,7 +129,7 @@ def upload_resume(file: UploadFile, user: User):
         text = resume.extract_text(file.file.read(resume.MAX_BYTES + 1))
     except resume.ResumeError as error:
         raise HTTPException(422, str(error)) from None
-    conversation_id, question_id = chat_store.add_user_message(user["id"], "Uploaded a resume")
+    conversation_id, question_id = chat_store.add_user_message(user["id"], chat_store.RESUME_UPLOAD)
     context = CallContext(conversation_id, question_id)
     try:
         profile = resume.build_profile(text, context)
@@ -122,7 +142,7 @@ def upload_resume(file: UploadFile, user: User):
         found, reply = [], f"I have read your resume, but could not search for jobs. {error}"
     except LLMError as error:
         raise HTTPException(503, str(error)) from None
-    return save_reply(conversation_id, question_id, reply, {"sources": [], "jobs": found})
+    return save_reply(user, conversation_id, question_id, reply, {"sources": [], "jobs": found})
 
 
 @app.delete("/api/resume", status_code=204)
@@ -146,19 +166,25 @@ def check_daily_limit(user: dict) -> None:
         raise HTTPException(429, "You have reached today's message limit. Please come back tomorrow.")
 
 
-def save_reply(conversation_id: int, question_id: int, text: str, extra: dict) -> dict:
+def save_reply(user: dict, conversation_id: int, question_id: int, text: str, extra: dict) -> dict:
     reply_id = chat_store.add_reply(conversation_id, question_id, text, extra)
     return {"id": reply_id, "conversation_id": conversation_id, "reply_to": question_id,
-            "role": "assistant", "text": text, "extra": extra,
-            "usage": chat_store.usage_for_question(question_id)}
+            "role": "assistant", "text": text, "extra": extra, "feedback": None,
+            # Only admins see costs. For others the server does not even send them.
+            "usage": chat_store.usage_by("message_id", [question_id]).get(question_id) if user["is_admin"] else None}
 
 
-@app.get("/api/conversations/{conversation_id}/usage")
-def conversation_usage(conversation_id: int, user: User):
-    usage = chat_store.usage_for_conversation(user["id"], conversation_id)
-    if usage is None:
+@app.get("/api/admin/dashboard", dependencies=ADMIN_ONLY)
+def admin_dashboard(days: Literal["7", "30", "all"] = "30"):
+    return dashboard.read(None if days == "all" else int(days))
+
+
+@app.get("/api/admin/conversations/{conversation_id}", dependencies=ADMIN_ONLY)
+def admin_conversation(conversation_id: int):
+    details = dashboard.conversation(conversation_id)
+    if not details:
         raise HTTPException(404, "Conversation not found.")
-    return usage
+    return details
 
 
 # The React build is served by the same app, so there is one URL and no CORS setup.

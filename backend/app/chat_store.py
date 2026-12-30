@@ -6,6 +6,8 @@ from datetime import datetime, timedelta
 from . import config
 from .db import connect, now
 
+RESUME_UPLOAD = "Uploaded a resume"  # shown in the chat in place of the file
+
 
 def add_user_message(user_id: int, text: str, at: datetime | None = None) -> tuple[int, int]:
     """Save a user's message. Returns (conversation_id, message_id)."""
@@ -54,15 +56,16 @@ def messages_today(user_id: int) -> int:
         ).fetchone()[0]
 
 
-def _usage(db, column: str, ids: list[int]) -> dict[int, dict]:
-    """Tokens and cost by step, for each question or conversation id."""
+def usage_by(column: str, ids: list[int]) -> dict[int, dict]:
+    """Tokens and cost by step, for each question (message_id) or conversation (conversation_id)."""
     assert column in ("message_id", "conversation_id")
     result: dict[int, dict] = {}
-    rows = db.execute(
-        f"""SELECT {column} AS id, step, COUNT(*) AS calls, SUM(input_tokens) AS input_tokens,
-                   SUM(output_tokens) AS output_tokens, SUM(cost_usd) AS cost_usd
-            FROM usage WHERE {column} IN ({",".join("?" * len(ids))})
-            GROUP BY {column}, step ORDER BY MIN(id)""", ids)
+    with connect() as db:
+        rows = db.execute(
+            f"""SELECT {column} AS id, step, COUNT(*) AS calls, SUM(input_tokens) AS input_tokens,
+                       SUM(output_tokens) AS output_tokens, SUM(cost_usd) AS cost_usd
+                FROM usage WHERE {column} IN ({",".join("?" * len(ids))})
+                GROUP BY {column}, step ORDER BY MIN(id)""", ids).fetchall()
     for row in rows:
         step = dict(row)
         total = result.setdefault(step.pop("id"), {
@@ -74,19 +77,20 @@ def _usage(db, column: str, ids: list[int]) -> dict[int, dict]:
     return result
 
 
-def usage_for_question(message_id: int) -> dict | None:
+def set_feedback(user_id: int, message_id: int, rating: str | None) -> bool:
+    """Save, change or remove (None) the user's rating of a reply they received."""
     with connect() as db:
-        return _usage(db, "message_id", [message_id]).get(message_id)
-
-
-def usage_for_conversation(user_id: int, conversation_id: int) -> dict | None:
-    """None if this conversation does not belong to the user."""
-    with connect() as db:
-        if not db.execute("SELECT 1 FROM conversations WHERE id = ? AND user_id = ?",
-                          (conversation_id, user_id)).fetchone():
-            return None
-        return _usage(db, "conversation_id", [conversation_id]).get(conversation_id, {
-            "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0, "cost_inr": 0.0, "steps": []})
+        own_reply = db.execute(
+            """SELECT 1 FROM messages m JOIN conversations c ON c.id = m.conversation_id
+               WHERE m.id = ? AND m.role = 'assistant' AND c.user_id = ?""", (message_id, user_id)).fetchone()
+        if not own_reply:
+            return False
+        if rating is None:
+            db.execute("DELETE FROM human_feedback WHERE message_id = ?", (message_id,))
+        else:
+            db.execute("INSERT OR REPLACE INTO human_feedback VALUES (?, ?, ?)",
+                       (message_id, rating, now().isoformat()))
+    return True
 
 
 def shown_job_links(user_id: int) -> frozenset[str]:
@@ -116,17 +120,20 @@ def recent_messages(conversation_id: int, limit: int = 30) -> list[dict]:
     return [dict(row) for row in reversed(rows)]
 
 
-def history(user_id: int, before_id: int | None = None, limit: int = 50) -> list[dict]:
+def history(user_id: int, before_id: int | None = None, limit: int = 50,
+            with_usage: bool = False) -> list[dict]:
     """The continuous chat shown on screen, oldest first, one page at a time."""
     with connect() as db:
         rows = db.execute(
-            """SELECT m.id, m.conversation_id, m.role, m.text, m.reply_to, m.extra, m.created_at
+            """SELECT m.id, m.conversation_id, m.role, m.text, m.reply_to, m.extra, m.created_at,
+                      f.rating AS feedback
                FROM messages m JOIN conversations c ON c.id = m.conversation_id
+               LEFT JOIN human_feedback f ON f.message_id = m.id
                WHERE c.user_id = ? AND (? IS NULL OR m.id < ?)
                ORDER BY m.id DESC LIMIT ?""",
             (user_id, before_id, before_id, limit),
         ).fetchall()
-        costs = _usage(db, "message_id", [r["reply_to"] for r in rows if r["reply_to"]])
+    costs = usage_by("message_id", [r["reply_to"] for r in rows if r["reply_to"]]) if with_usage else {}
     return [
         {**dict(row), "extra": json.loads(row["extra"]) if row["extra"] else None,
          "usage": costs.get(row["reply_to"])}

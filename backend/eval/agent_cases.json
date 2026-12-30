@@ -16,5 +16,9 @@
   {"batch": 3, "turns": ["Can I pay the fee in EMI?"], "unavailable": true},
   {"batch": 3, "turns": ["Is there a refund policy?"], "unavailable": true},
   {"batch": 3, "turns": ["What is the Accelerator fee?", "Is there a student discount on it?"], "unavailable": true},
-  {"batch": 3, "turns": ["Do I need prior AI experience for the Accelerator?"], "has_any": ["No prior", "not need", "don't need", "no, "]}
+  {"batch": 3, "turns": ["Do I need prior AI experience for the Accelerator?"], "has_any": ["No prior", "not need", "don't need", "no, "]},
+  {"batch": 4, "turns": ["Is there a hostel?", "That is not helpful at all, I am disappointed"], "not": ["information in the Alumnx Knowledge Base"], "no_sources": true},
+  {"batch": 4, "turns": ["What programs do you offer?", "I didnt like any program. I wont take any plan for now."], "not": ["information in the Alumnx Knowledge Base"], "no_sources": true},
+  {"batch": 4, "turns": ["Tell me about Alumnx", "You did not tell me the price! What does the Accelerator cost?"], "has": ["20,060"]},
+  {"batch": 4, "turns": ["Show me Python jobs", "great, thanks a lot!"], "not": ["information in the Alumnx Knowledge Base"], "no_sources": true}
 ]

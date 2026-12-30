@@ -1,6 +1,7 @@
-import type { Job, Message } from "./api";
+import type { Job, Message, Mood } from "./api";
 import { MessageCost } from "./CostDetails";
 import { FormattedText } from "./FormattedText";
+import { MOODS } from "./moods";
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
@@ -53,7 +54,23 @@ function JobCard({ job }: { job: Job }) {
   );
 }
 
-export function Bubble({ message }: { message: Message }) {
+function FeedbackButtons({ value, onChange }: { value: Mood | null; onChange: (rating: Mood | null) => void }) {
+  return (
+    <div role="group" aria-label="Rate this reply" className="-ml-1.5 mt-1.5 flex flex-wrap gap-1">
+      {MOODS.map(({ mood, name, emoji }) => (
+        <button key={mood} aria-pressed={value === mood} onClick={() => onChange(value === mood ? null : mood)}
+          className={`rounded-full border px-2.5 py-1 text-xs ${value === mood
+            ? "border-brand bg-brand/10 font-medium text-brand" : "border-transparent text-gray-600 hover:bg-gray-100"}`}>
+          <span aria-hidden className="mr-0.5 align-middle text-lg leading-none">{emoji}</span> {name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+type Props = { message: Message; onFeedback: (rating: Mood | null) => void };
+
+export function Bubble({ message, onFeedback }: Props) {
   const mine = message.role === "user";
   const { sources = [], jobs = [] } = message.extra ?? {};
   return (
@@ -67,6 +84,7 @@ export function Bubble({ message }: { message: Message }) {
         {jobs.length > 0 && <ul className="mt-2 space-y-2">{jobs.map((j) => <JobCard key={j.link} job={j} />)}</ul>}
         {sources.length > 0 && <Sources sources={sources} />}
         {message.usage && <MessageCost usage={message.usage} />}
+        {!mine && <FeedbackButtons value={message.feedback} onChange={onFeedback} />}
         <p className="mt-0.5 text-right text-[11px] text-gray-600">{time(message.created_at)}</p>
       </div>
     </li>

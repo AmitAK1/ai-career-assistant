@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { api, ApiError, PAGE_SIZE, type Message, type Usage, type User } from "./api";
+import { api, ApiError, PAGE_SIZE, type Message, type Mood, type Usage, type User } from "./api";
 import { Bubble } from "./Bubble";
 import { CostTable } from "./CostDetails";
 import { ResumeDialog } from "./ResumeDialog";
@@ -14,7 +14,9 @@ const day = (iso: string) => {
   return date.toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" });
 };
 
-export function Chat({ user, onLogout }: { user: User; onLogout: () => void }) {
+type Props = { user: User; onDashboard: () => void; onLogout: () => void };
+
+export function Chat({ user, onDashboard, onLogout }: Props) {
   const [messages, setMessages] = useState<Message[]>();
   const [hasOlder, setHasOlder] = useState(false);
   const [draft, setDraft] = useState("");
@@ -80,7 +82,7 @@ export function Chat({ user, onLogout }: { user: User; onLogout: () => void }) {
     const before = messages;
     const temporary: Message = {
       id: -1, conversation_id: before.at(-1)?.conversation_id ?? 0, role: "user", text,
-      extra: null, usage: null, created_at: new Date().toISOString(),
+      extra: null, usage: null, feedback: null, created_at: new Date().toISOString(),
     };
     setMessages([...before, temporary]);
     setError("");
@@ -124,11 +126,26 @@ export function Chat({ user, onLogout }: { user: User; onLogout: () => void }) {
     }
   }
 
+  async function giveFeedback(id: number, rating: Mood | null) {
+    const show = (value: Mood | null) => {
+      heightBefore.current = list.current!.scrollHeight - list.current!.scrollTop; // stay where the user is reading
+      setMessages((all) => all?.map((m) => (m.id === id ? { ...m, feedback: value } : m)));
+    };
+    const before = messages!.find((m) => m.id === id)!.feedback;
+    show(rating);
+    try {
+      await api.giveFeedback(id, rating);
+    } catch (problem) {
+      show(before);
+      fail(problem);
+    }
+  }
+
   async function toggleCost() {
     const last = messages?.at(-1);
     if (chatCost || !last) return setChatCost(undefined);
     try {
-      setChatCost(await api.conversationUsage(last.conversation_id));
+      setChatCost((await api.conversation(last.conversation_id)).usage ?? undefined);
     } catch (problem) {
       fail(problem);
     }
@@ -148,7 +165,8 @@ export function Chat({ user, onLogout }: { user: User; onLogout: () => void }) {
           <h1 className="truncate font-semibold">Alumnx Assistant</h1>
           <p className="truncate text-xs text-white/85">{sending ? "typing…" : `Signed in as ${user.username}`}</p>
         </div>
-        {!!messages?.length && (
+        {user.is_admin && <button onClick={onDashboard} className={headerButton}>Dashboard</button>}
+        {user.is_admin && !!messages?.length && (
           <button onClick={toggleCost} aria-expanded={!!chatCost} className={headerButton}>Chat cost</button>
         )}
         <button onClick={logout} className={headerButton}>Log out</button>
@@ -202,7 +220,7 @@ export function Chat({ user, onLogout }: { user: User; onLogout: () => void }) {
                     </span>
                   </li>
                 )}
-                <Bubble message={message} />
+                <Bubble message={message} onFeedback={(rating) => giveFeedback(message.id, rating)} />
               </Fragment>
             );
           })}

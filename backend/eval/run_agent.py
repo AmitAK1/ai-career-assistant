@@ -22,7 +22,7 @@ def run(case):
             conversation, question = chat_store.add_user_message(user, text)
             reply = agent.answer(user, conversation, question)
             chat_store.add_reply(conversation, question, reply.text)
-            cost += chat_store.usage_for_question(question)["cost_usd"]
+            cost += chat_store.usage_by("message_id", [question])[question]["cost_usd"]
     except llm.LLMError as error:
         return case, None, [f"error: {error}"], cost, 0
     text, problems = reply.text.lower(), []

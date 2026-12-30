@@ -2,7 +2,7 @@
 
 A WhatsApp-style AI agent, built for Alumnx AI Labs as part of their AI FDE Talent Hunt. It answers questions from the Alumnx Knowledge Base and finds jobs on the Alumnx Jobs portal through MCP.
 
-**Status:** in progress. Working now: login, chat screen, Knowledge Base answers with sources, keyword job search, resume upload with ranked jobs, memory, token and cost tracking. Next: feedback and dashboard.
+**Status:** in progress. Working now: login, chat screen, Knowledge Base answers with sources, keyword job search, resume upload with ranked jobs, memory, token and cost tracking, feedback buttons, AI sentiment, admin dashboard. Next: final checks.
 
 ![Design](Updated_Flowchart.png)
 
@@ -56,7 +56,9 @@ python -m eval.run_agent 1        # live: real questions, batch 1 or 2
 - **Resume privacy.** The file and its text stay in memory only. Contact details are removed before the text goes to Gemini. The portal gets only a skills profile, and the user can delete the saved profile.
 - **One continuous chat per user.** After a 2-hour gap, a message counts as a new request, but the history stays visible.
 - **Memory is a short summary, not the full history.** The model gets the summary plus recent messages, so long chats stay cheap. Users still see everything.
-- **Every model call is logged** with its step, tokens and cost.
+- **Every model call is logged** with its step, tokens and cost. Only admins see costs; the server does not send them to other users.
+- **Human feedback and AI sentiment never mix.** They are in separate tables and separate charts. The AI chart covers only questions the user did not rate.
+- **The dashboard protects privacy.** Admins see numbers, not chats. The one exception is questions the Knowledge Base could not answer, shown without a username.
 - **Only two MCP tools can be called.** All others, including `post_job`, are refused by the server.
 
 ## Knowledge Base version

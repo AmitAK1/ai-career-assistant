@@ -21,13 +21,45 @@ export type Usage = {
   cost_inr: number;
   steps: Step[];
 };
+export type Mood = "happy" | "neutral" | "not_happy";
+export type Dashboard = {
+  inr_per_usd: number;
+  totals: {
+    users: number; active_users: number; conversations: number; questions: number; failed: number;
+    input_tokens: number; output_tokens: number; cost_usd: number;
+  };
+  steps: Step[];
+  users: {
+    username: string; conversations: number; questions: number; tokens: number; cost_usd: number;
+    last_question_at: string | null;
+  }[];
+  system_cost_usd: number;
+  conversations: {
+    id: number; username: string; started_at: string; questions: number; unanswered: number; tokens: number;
+    cost_usd: number;
+  }[];
+  question_types: { type: string; questions: number }[];
+  human_feedback: Record<Mood, number>;
+  ai_sentiment: Record<Mood, number>;
+  unanswered: { text: string; times: number; last_asked_at: string }[];
+  per_day: { day: string; questions: number; cost_usd: number }[];
+};
+export type ConversationDetails = {
+  usage: Usage | null;
+  questions: {
+    id: number; asked_at: string; type: string; failed: boolean; unanswered: boolean;
+    human_feedback: Mood | null; ai_sentiment: Mood | null; usage: Usage | null;
+  }[];
+};
+export type Range = "7" | "30" | "all";
 export type Message = {
   id: number;
   conversation_id: number;
   role: "user" | "assistant";
   text: string;
   extra: { sources: string[]; jobs: Job[] } | null;
-  usage: Usage | null;
+  usage: Usage | null; // only for admins
+  feedback: Mood | null;
   created_at: string;
 };
 
@@ -72,5 +104,8 @@ export const api = {
     return call<Message>("/resume", { method: "POST", body });
   },
   deleteResume: () => call<void>("/resume", { method: "DELETE" }),
-  conversationUsage: (id: number) => call<Usage>(`/conversations/${id}/usage`),
+  giveFeedback: (id: number, rating: Mood | null) =>
+    call<void>(`/messages/${id}/feedback`, { ...post({ rating }), method: "PUT" }),
+  dashboard: (days: Range) => call<Dashboard>(`/admin/dashboard?days=${days}`),
+  conversation: (id: number) => call<ConversationDetails>(`/admin/conversations/${id}`),
 };

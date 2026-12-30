@@ -1,6 +1,6 @@
 import type { Usage } from "./api";
 
-const STEP_NAMES: Record<string, string> = {
+export const STEP_NAMES: Record<string, string> = {
   agent_first_step: "Choose what to do",
   agent_next_step: "Read results and answer",
   embed_query: "Search Knowledge Base",
@@ -8,10 +8,11 @@ const STEP_NAMES: Record<string, string> = {
   memory: "Update memory",
   resume_profile: "Read resume",
   job_ranking: "Rank jobs",
+  label: "Label question and mood",
 };
 
-const rupees = (value: number) => (value > 0 && value < 0.01 ? "under ₹0.01" : `₹${value.toFixed(2)}`);
-const tokens = (value: number) => value.toLocaleString("en-IN");
+export const rupees = (value: number) => (value > 0 && value < 0.01 ? "under ₹0.01" : `₹${value.toFixed(2)}`);
+export const tokens = (value: number) => value.toLocaleString("en-IN");
 
 export function CostTable({ usage }: { usage: Usage }) {
   const rate = usage.cost_usd ? usage.cost_inr / usage.cost_usd : 0;

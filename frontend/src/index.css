@@ -5,6 +5,7 @@
   --color-brand: #075e54;
   --color-paper: #efeae2;
   --color-mine: #d9fdd3;
+  --color-chart: #00897b;
 }
 
 html, body, #root { height: 100%; }

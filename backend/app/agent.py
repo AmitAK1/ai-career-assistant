@@ -42,7 +42,7 @@ TOOLS = types.Tool(function_declarations=[
                     "description": "knowledge: answered from sections. jobs: about job results. "
                                    "not_available: the sections do not mention what was asked. If your text would "
                                    "say that something is not mentioned or not listed, this is the right kind. "
-                                   "other: greeting, clarifying question or declined topic."},
+                                   "other: greeting, complaint, remark, clarifying question or declined topic."},
            "text": {"type": "string", "description": "The message to the user"},
            "section_ids": {"type": "array", "items": {"type": "integer"},
                            "description": "IDs of the sections used. Required for kind knowledge."}},

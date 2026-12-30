@@ -80,6 +80,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS kb_words USING fts5(source, text, tokenize = 
 CREATE INDEX IF NOT EXISTS conversations_by_user ON conversations(user_id, id);
 CREATE INDEX IF NOT EXISTS messages_by_conversation ON messages(conversation_id, id);
 CREATE INDEX IF NOT EXISTS usage_by_message ON usage(message_id);
+CREATE INDEX IF NOT EXISTS usage_by_conversation ON usage(conversation_id);
+CREATE INDEX IF NOT EXISTS messages_by_question ON messages(reply_to);
 """
 
 
