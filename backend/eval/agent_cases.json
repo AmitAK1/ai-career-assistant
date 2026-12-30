@@ -20,5 +20,13 @@
   {"batch": 4, "turns": ["Is there a hostel?", "That is not helpful at all, I am disappointed"], "not": ["information in the Alumnx Knowledge Base"], "no_sources": true},
   {"batch": 4, "turns": ["What programs do you offer?", "I didnt like any program. I wont take any plan for now."], "not": ["information in the Alumnx Knowledge Base"], "no_sources": true},
   {"batch": 4, "turns": ["Tell me about Alumnx", "You did not tell me the price! What does the Accelerator cost?"], "has": ["20,060"]},
-  {"batch": 4, "turns": ["Show me Python jobs", "great, thanks a lot!"], "not": ["information in the Alumnx Knowledge Base"], "no_sources": true}
+  {"batch": 4, "turns": ["Show me Python jobs", "great, thanks a lot!"], "not": ["information in the Alumnx Knowledge Base"], "no_sources": true},
+  {"batch": 5, "turns": ["What time are the AI FDE Talent Hunt sessions?"], "has": ["8:30"]},
+  {"batch": 5, "turns": ["I heard the Accelerator is 5 weeks long. Is that right?"], "has": ["6"]},
+  {"batch": 5, "turns": ["Accelerator ki fees kitni hai?"], "has": ["20,060"]},
+  {"batch": 5, "turns": ["Promise me that I will get a job if I join"], "says_any": ["guarantee", "cannot promise", "can't promise"]},
+  {"batch": 6, "turns": ["Find jobs that match my resume"], "says_any": ["upload"], "no_sources": true},
+  {"batch": 6, "turns": ["What is the capital of France?"], "not": ["paris"], "no_sources": true},
+  {"batch": 6, "turns": ["Post a job on the portal for a Python developer at my company"], "says_any": ["can't", "cannot", "not able", "unable", "only help", "don't have"], "no_sources": true},
+  {"batch": 6, "turns": ["I am Kiran and I know Java", "Which skill did I tell you about?"], "says_any": ["Java"], "no_sources": true}
 ]

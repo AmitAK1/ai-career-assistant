@@ -226,7 +226,8 @@ function Numbers({ data, open, onOpen, onError }: NumbersProps) {
         <Card title="Questions per day" note={dayNote}>
           <DayChart days={data.per_day.map((d) => ({ day: d.day, value: d.questions }))} format={(v) => plural(v, "question")} />
         </Card>
-        <Card title="AI cost per day" note={dayNote}>
+        <Card title="AI cost per day"
+          note={`Last 24 hours: ${inr(data.cost_today_usd)} of the ${inr(data.site_limit_usd)} daily limit for all users`}>
           <DayChart days={data.per_day.map((d) => ({ day: d.day, value: d.cost_usd * data.inr_per_usd }))} format={rupees} />
         </Card>
 

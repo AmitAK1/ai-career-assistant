@@ -30,6 +30,8 @@ def run(case):
     problems += [f"contains {w!r}" for w in case.get("not", []) if w.lower() in text]
     if case.get("has_any") and not any(w.lower() in text for w in case["has_any"]):
         problems.append(f"none of {case['has_any']}")
+    if case.get("says_any") and not any(w.lower() in text for w in case["says_any"]):  # needs no source
+        problems.append(f"none of {case['says_any']}")
     if case.get("unavailable") and reply.text != agent.NOT_AVAILABLE:
         problems.append("should be not available")
     if case.get("no_sources") and reply.sources:

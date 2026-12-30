@@ -1,6 +1,6 @@
 import pytest
 
-from app import config, db
+from app import config, db, main
 
 
 @pytest.fixture(autouse=True)
@@ -11,3 +11,5 @@ def temp_db(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "ADMIN_USERNAME", "boss")
     monkeypatch.setattr(config, "ADMIN_PASSWORD", "boss-password")
     db.init()
+    main.failed_logins.clear()
+    main.sign_ups.clear()

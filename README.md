@@ -2,7 +2,11 @@
 
 A WhatsApp-style AI agent, built for Alumnx AI Labs as part of their AI FDE Talent Hunt. It answers questions from the Alumnx Knowledge Base and finds jobs on the Alumnx Jobs portal through MCP.
 
-**Status:** in progress. Working now: login, chat screen, Knowledge Base answers with sources, keyword job search, resume upload with ranked jobs, memory, token and cost tracking, feedback buttons, AI sentiment, admin dashboard. Next: final checks.
+**Live:** https://my-career-assistant.duckdns.org
+
+- **Chat:** answers with their sources, says when the Knowledge Base has no answer, and remembers the user across sessions
+- **Resume and jobs:** upload a PDF or Word file and get ranked jobs with reasons and skill gaps
+- **Admin dashboard:** question types, user feedback, AI sentiment, tokens and cost by user, conversation, question and step
 
 ![Design](Updated_Flowchart.png)
 
@@ -43,7 +47,7 @@ Run these from `backend/`:
 ```
 python -m pytest                  # no key needed
 python -m eval.run_search         # live: does search find the right section?
-python -m eval.run_agent 1        # live: real questions, batch 1 or 2
+python -m eval.run_agent 1        # live: real questions, batches 1 to 6, a minute apart
 ```
 
 ## Design choices
@@ -59,6 +63,7 @@ python -m eval.run_agent 1        # live: real questions, batch 1 or 2
 - **Every model call is logged** with its step, tokens and cost. Only admins see costs; the server does not send them to other users.
 - **Human feedback and AI sentiment never mix.** They are in separate tables and separate charts. The AI chart covers only questions the user did not rate.
 - **The dashboard protects privacy.** Admins see numbers, not chats. The one exception is questions the Knowledge Base could not answer, shown without a username.
+- **Spending is capped.** Each user has a daily message limit, and all users together have a daily Gemini spending limit (`SITE_USD_PER_DAY`). Repeated failed logins and mass sign-ups from one address are blocked for a while.
 - **Only two MCP tools can be called.** All others, including `post_job`, are refused by the server.
 
 ## Knowledge Base version

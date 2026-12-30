@@ -39,6 +39,11 @@ REQUESTS_PER_MINUTE = 25
 MAX_PARALLEL_REQUESTS = 4
 MAX_WAIT_SECONDS = 20
 MESSAGES_PER_USER_PER_DAY = int(os.getenv("MESSAGES_PER_USER_PER_DAY", "40"))
+# Sign-up is open, so this protects the monthly budget ($0.55) from many new accounts.
+# Admins are not stopped by it. 0.10 is about 75 questions.
+SITE_USD_PER_DAY = float(os.getenv("SITE_USD_PER_DAY", "0.10"))
+FAILED_LOGINS_PER_15_MIN = 10  # from one address
+SIGN_UPS_PER_HOUR = 10         # from one address
 
 WEB_BUILD = ROOT / "frontend" / "dist"
 LOGIN_LIFETIME = timedelta(days=7)

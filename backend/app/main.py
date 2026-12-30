@@ -2,14 +2,17 @@
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
-from fastapi import BackgroundTasks, Cookie, Depends, FastAPI, HTTPException, Response, UploadFile
+from fastapi import BackgroundTasks, Cookie, Depends, FastAPI, HTTPException, Request, Response, UploadFile
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import agent, auth, chat_store, config, dashboard, db, jobs, labels, matching, memory, resume
 from .llm import CallContext, LLMError
+from .throttle import Throttle
 
 COOKIE = "login"
+failed_logins = Throttle(config.FAILED_LOGINS_PER_15_MIN, 15 * 60)
+sign_ups = Throttle(config.SIGN_UPS_PER_HOUR, 60 * 60)
 
 
 @asynccontextmanager
@@ -54,6 +57,15 @@ def current_admin(user: User) -> dict:
 ADMIN_ONLY = [Depends(current_admin)]
 
 
+def client_address(request: Request) -> str:
+    """Caddy sets X-Forwarded-For itself, and the app can be reached only through Caddy."""
+    forwarded = request.headers.get("x-forwarded-for", "")
+    return forwarded.split(",")[-1].strip() or (request.client.host if request.client else "")
+
+
+Address = Annotated[str, Depends(client_address)]
+
+
 def start_login(response: Response, body: Credentials) -> dict:
     token = auth.log_in(body.username, body.password)
     if not token:
@@ -71,15 +83,24 @@ def health():
 
 
 @app.post("/api/register", status_code=201)
-def register(body: Credentials, response: Response):
+def register(body: Credentials, response: Response, address: Address):
+    if sign_ups.is_blocked(address):
+        raise HTTPException(429, "Too many new accounts from your network. Please try again in an hour.")
     if auth.create_user(body.username, body.password) is None:
         raise HTTPException(409, "This username is taken.")
+    sign_ups.add(address)
     return start_login(response, body)
 
 
 @app.post("/api/login")
-def login(body: Credentials, response: Response):
-    return start_login(response, body)
+def login(body: Credentials, response: Response, address: Address):
+    if failed_logins.is_blocked(address):
+        raise HTTPException(429, "Too many failed logins. Please try again in 15 minutes.")
+    try:
+        return start_login(response, body)
+    except HTTPException:
+        failed_logins.add(address)
+        raise
 
 
 @app.post("/api/logout", status_code=204)
@@ -162,6 +183,8 @@ def resume_reply(profile: resume.Profile, found: int) -> str:
 
 
 def check_daily_limit(user: dict) -> None:
+    if not user["is_admin"] and chat_store.cost_today() >= config.SITE_USD_PER_DAY:
+        raise HTTPException(429, "The assistant has reached its daily limit for all users. Please try again tomorrow.")
     if chat_store.messages_today(user["id"]) >= config.MESSAGES_PER_USER_PER_DAY:
         raise HTTPException(429, "You have reached today's message limit. Please come back tomorrow.")
 

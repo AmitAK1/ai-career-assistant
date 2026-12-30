@@ -24,6 +24,8 @@ export type Usage = {
 export type Mood = "happy" | "neutral" | "not_happy";
 export type Dashboard = {
   inr_per_usd: number;
+  cost_today_usd: number;
+  site_limit_usd: number;
   totals: {
     users: number; active_users: number; conversations: number; questions: number; failed: number;
     input_tokens: number; output_tokens: number; cost_usd: number;

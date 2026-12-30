@@ -82,7 +82,8 @@ def read(days: int | None) -> dict:
             WHERE d.day >= :first_day GROUP BY d.day""", first_day=first_day.isoformat())}
     days_shown = [(first_day + timedelta(days=i)).isoformat() for i in range(min(days or CHART_DAYS, CHART_DAYS))]
     return {
-        "inr_per_usd": config.INR_PER_USD, "totals": totals, "steps": steps, "users": users,
+        "inr_per_usd": config.INR_PER_USD, "cost_today_usd": chat_store.cost_today(),
+        "site_limit_usd": config.SITE_USD_PER_DAY, "totals": totals, "steps": steps, "users": users,
         "system_cost_usd": system_cost, "conversations": conversations, "question_types": question_types,
         "human_feedback": _moods(human), "ai_sentiment": _moods(ai), "unanswered": unanswered,
         "per_day": [per_day.get(day, {"day": day, "questions": 0, "cost_usd": 0}) for day in days_shown],

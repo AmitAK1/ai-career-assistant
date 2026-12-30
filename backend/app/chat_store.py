@@ -56,6 +56,13 @@ def messages_today(user_id: int) -> int:
         ).fetchone()[0]
 
 
+def cost_today() -> float:
+    """US dollars spent on Gemini by everyone in the last 24 hours."""
+    with connect() as db:
+        return db.execute("SELECT COALESCE(SUM(cost_usd), 0) FROM usage WHERE created_at > ?",
+                          ((now() - timedelta(days=1)).isoformat(),)).fetchone()[0]
+
+
 def usage_by(column: str, ids: list[int]) -> dict[int, dict]:
     """Tokens and cost by step, for each question (message_id) or conversation (conversation_id)."""
     assert column in ("message_id", "conversation_id")
