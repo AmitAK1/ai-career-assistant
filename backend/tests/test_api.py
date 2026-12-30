@@ -29,6 +29,10 @@ def test_register_use_and_log_out(web):
     assert web.get("/api/me").status_code == 401
 
 
+def test_health(web):
+    assert web.get("/api/health").json() == {"status": "ok"}
+
+
 def test_bad_credentials(web):
     web.post("/api/register", json=ASHA)
     assert web.post("/api/register", json={**ASHA, "username": "ASHA"}).status_code == 409

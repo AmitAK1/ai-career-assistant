@@ -13,7 +13,7 @@ You need Python 3.12 or newer and Node.js 22 or newer.
 ```
 python -m venv .venv
 .venv\Scripts\activate            # Mac or Linux: source .venv/bin/activate
-pip install -r backend/requirements.txt
+pip install -r backend/requirements-dev.txt
 ```
 
 Copy `.env.example` to `.env` and fill it in. For local use, set `COOKIE_SECURE=false`. Then:
@@ -31,6 +31,10 @@ uvicorn app.main:app --reload
 Open http://localhost:8000. The API docs are at http://localhost:8000/docs.
 
 When changing the frontend, keep `uvicorn` running and use `npm run dev` in `frontend/` for live reload.
+
+## Deploy it
+
+The app runs in Docker behind Caddy, which provides HTTPS. See [deploy/README.md](deploy/README.md) for the AWS EC2 steps, backups and restore.
 
 ## Test it
 

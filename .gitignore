@@ -27,3 +27,7 @@ dist/
 /TASKS.md
 /System_Prompt.txt
 /About Alumnx AI Labs.pdf
+
+# Backups copied from the server contain user data
+/backups/
+*.pem

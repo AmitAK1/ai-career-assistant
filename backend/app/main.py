@@ -50,6 +50,13 @@ def start_login(response: Response, body: Credentials) -> dict:
     return auth.user_for_token(token)
 
 
+@app.get("/api/health")
+def health():
+    with db.connect() as connection:
+        connection.execute("SELECT 1 FROM users LIMIT 1")
+    return {"status": "ok"}
+
+
 @app.post("/api/register", status_code=201)
 def register(body: Credentials, response: Response):
     if auth.create_user(body.username, body.password) is None:
