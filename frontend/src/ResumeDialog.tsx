@@ -18,7 +18,8 @@ export function ResumeDialog({ hasResume, onFile, onDelete, onClose }: Props) {
       <h3 className="mt-4 text-sm font-semibold">What happens to your data</h3>
       <ul className="mt-1 list-disc space-y-1.5 pl-5 text-sm text-gray-700">
         <li>Your file is read once and not saved.</li>
-        <li>We remove your email, phone number and links first, and your name when we can find it.</li>
+        <li>Before anything is sent, we remove your email, phone number and links. We also remove your name if we
+          can find it.</li>
         <li>The remaining text goes to Google Gemini through the hackathon organisers' server. They can see it
           in their logs, and we cannot delete it there.</li>
         <li>Alumnx Jobs gets only your skills, experience and education, to search for jobs.</li>
