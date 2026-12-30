@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS users (
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,
     password_hash TEXT NOT NULL,
     is_admin INTEGER NOT NULL DEFAULT 0,
-    memory TEXT NOT NULL DEFAULT '',      -- summary carried across conversations
+    memory TEXT NOT NULL DEFAULT '',      -- summary of older messages
+    memory_until INTEGER NOT NULL DEFAULT 0,  -- last message id the summary covers
     resume_profile TEXT,                  -- JSON skills profile, never the resume
     created_at TEXT NOT NULL
 );

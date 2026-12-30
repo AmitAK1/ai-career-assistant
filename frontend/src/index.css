@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif;
+  --color-brand: #075e54;
+  --color-paper: #efeae2;
+  --color-mine: #d9fdd3;
+}
+
+html, body, #root { height: 100%; }
+body { background: #dfe5e1; color: #111b21; }
+
+@keyframes typing { 0%, 60%, 100% { opacity: 0.3; } 30% { opacity: 1; } }
+.typing-dot { animation: typing 1.2s infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .typing-dot { animation: none; }
+}

@@ -23,6 +23,8 @@ PRICES = {
     EMBEDDING_MODEL: {"input": 0.15, "cached": 0.15, "output": 0.0},
 }
 
+INR_PER_USD = 93.6  # 30 Dec 2026, used only for display
+
 DB_PATH = os.getenv("DB_PATH", str(ROOT / "backend" / "data" / "app.db"))
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
@@ -38,4 +40,5 @@ MAX_PARALLEL_REQUESTS = 4
 MAX_WAIT_SECONDS = 20
 MESSAGES_PER_USER_PER_DAY = int(os.getenv("MESSAGES_PER_USER_PER_DAY", "40"))
 
+WEB_BUILD = ROOT / "frontend" / "dist"
 LOGIN_LIFETIME = timedelta(days=7)

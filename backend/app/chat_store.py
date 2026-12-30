@@ -54,16 +54,39 @@ def messages_today(user_id: int) -> int:
         ).fetchone()[0]
 
 
-def usage_for_question(message_id: int) -> dict:
-    """Tokens and cost of one question, in total and by step."""
+def _usage(db, column: str, ids: list[int]) -> dict[int, dict]:
+    """Tokens and cost by step, for each question or conversation id."""
+    assert column in ("message_id", "conversation_id")
+    result: dict[int, dict] = {}
+    rows = db.execute(
+        f"""SELECT {column} AS id, step, COUNT(*) AS calls, SUM(input_tokens) AS input_tokens,
+                   SUM(output_tokens) AS output_tokens, SUM(cost_usd) AS cost_usd
+            FROM usage WHERE {column} IN ({",".join("?" * len(ids))})
+            GROUP BY {column}, step ORDER BY MIN(id)""", ids)
+    for row in rows:
+        step = dict(row)
+        total = result.setdefault(step.pop("id"), {
+            "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0, "cost_inr": 0.0, "steps": []})
+        for key in ("input_tokens", "output_tokens", "cost_usd"):
+            total[key] += step[key]
+        total["cost_inr"] = total["cost_usd"] * config.INR_PER_USD
+        total["steps"].append(step)
+    return result
+
+
+def usage_for_question(message_id: int) -> dict | None:
     with connect() as db:
-        steps = [dict(row) for row in db.execute(
-            """SELECT step, COUNT(*) AS calls, SUM(input_tokens) AS input_tokens,
-                      SUM(output_tokens) AS output_tokens, SUM(cost_usd) AS cost_usd
-               FROM usage WHERE message_id = ? GROUP BY step ORDER BY MIN(id)""",
-            (message_id,))]
-    total = {key: sum(s[key] for s in steps) for key in ("input_tokens", "output_tokens", "cost_usd")}
-    return {**total, "steps": steps}
+        return _usage(db, "message_id", [message_id]).get(message_id)
+
+
+def usage_for_conversation(user_id: int, conversation_id: int) -> dict | None:
+    """None if this conversation does not belong to the user."""
+    with connect() as db:
+        if not db.execute("SELECT 1 FROM conversations WHERE id = ? AND user_id = ?",
+                          (conversation_id, user_id)).fetchone():
+            return None
+        return _usage(db, "conversation_id", [conversation_id]).get(conversation_id, {
+            "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0, "cost_inr": 0.0, "steps": []})
 
 
 def log_unanswered(message_id: int) -> None:
@@ -71,11 +94,14 @@ def log_unanswered(message_id: int) -> None:
         db.execute("INSERT OR IGNORE INTO unanswered VALUES (?, ?)", (message_id, now().isoformat()))
 
 
-def recent_messages(conversation_id: int, limit: int = 10) -> list[dict]:
-    """Messages the agent may use as context: this conversation only."""
+def recent_messages(conversation_id: int, limit: int = 30) -> list[dict]:
+    """Messages the agent sees word for word: this conversation only, without
+    the ones already covered by the memory summary."""
     with connect() as db:
         rows = db.execute(
-            "SELECT role, text FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ?",
+            """SELECT m.role, m.text FROM messages m
+               JOIN conversations c ON c.id = m.conversation_id JOIN users u ON u.id = c.user_id
+               WHERE c.id = ? AND m.id > u.memory_until ORDER BY m.id DESC LIMIT ?""",
             (conversation_id, limit),
         ).fetchall()
     return [dict(row) for row in reversed(rows)]
@@ -91,7 +117,9 @@ def history(user_id: int, before_id: int | None = None, limit: int = 50) -> list
                ORDER BY m.id DESC LIMIT ?""",
             (user_id, before_id, before_id, limit),
         ).fetchall()
+        costs = _usage(db, "message_id", [r["reply_to"] for r in rows if r["reply_to"]])
     return [
-        {**dict(row), "extra": json.loads(row["extra"]) if row["extra"] else None}
+        {**dict(row), "extra": json.loads(row["extra"]) if row["extra"] else None,
+         "usage": costs.get(row["reply_to"])}
         for row in reversed(rows)
     ]

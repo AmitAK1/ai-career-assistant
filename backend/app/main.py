@@ -2,10 +2,11 @@
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Cookie, Depends, FastAPI, HTTPException, Response
+from fastapi import BackgroundTasks, Cookie, Depends, FastAPI, HTTPException, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import agent, auth, chat_store, config, db
+from . import agent, auth, chat_store, config, db, memory
 from .llm import LLMError
 
 COOKIE = "login"
@@ -79,16 +80,32 @@ def messages(user: User, before_id: int | None = None):
 
 
 @app.post("/api/messages")
-def send_message(body: Question, user: User):
+def send_message(body: Question, user: User, background: BackgroundTasks):
     if chat_store.messages_today(user["id"]) >= config.MESSAGES_PER_USER_PER_DAY:
         raise HTTPException(429, "You have reached today's message limit. Please come back tomorrow.")
     conversation_id, question_id = chat_store.add_user_message(user["id"], body.text.strip())
+    # After a long gap this folds the previous conversation into the summary first.
+    memory.update(user["id"], conversation_id)
     try:
-        reply = agent.answer(conversation_id, question_id)
+        reply = agent.answer(conversation_id, question_id, memory.read(user["id"]))
     except LLMError as error:
         raise HTTPException(503, str(error)) from None
     extra = {"sources": reply.sources, "jobs": reply.jobs}
     reply_id = chat_store.add_reply(conversation_id, question_id, reply.text, extra)
+    background.add_task(memory.update, user["id"], conversation_id)
     return {"id": reply_id, "conversation_id": conversation_id, "reply_to": question_id,
             "role": "assistant", "text": reply.text, "extra": extra,
             "usage": chat_store.usage_for_question(question_id)}
+
+
+@app.get("/api/conversations/{conversation_id}/usage")
+def conversation_usage(conversation_id: int, user: User):
+    usage = chat_store.usage_for_conversation(user["id"], conversation_id)
+    if usage is None:
+        raise HTTPException(404, "Conversation not found.")
+    return usage
+
+
+# The React build is served by the same app, so there is one URL and no CORS setup.
+if config.WEB_BUILD.is_dir():
+    app.mount("/", StaticFiles(directory=config.WEB_BUILD, html=True))
