@@ -1,6 +1,6 @@
-# Alumnx Assistant
+# AI Career Assistant
 
-A WhatsApp-style AI agent for Alumnx AI Labs, built for the AI FDE Talent Hunt. It answers questions from the Alumnx Knowledge Base and finds jobs on the Alumnx Jobs portal through MCP.
+A WhatsApp-style AI agent, built for Alumnx AI Labs as part of their AI FDE Talent Hunt. It answers questions from the Alumnx Knowledge Base and finds jobs on the Alumnx Jobs portal through MCP.
 
 **Status:** in progress. Working now: login, chat API, Knowledge Base answers with sources, keyword job search, token and cost tracking. Next: chat screen, resume matching, feedback and dashboard.
 
