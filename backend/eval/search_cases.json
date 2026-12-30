@@ -1,0 +1,18 @@
+[
+  {"q": "What is the fee of the AI FDE Accelerator?", "want": ["3. Our programs and curriculum"]},
+  {"q": "Who founded Alumnx?", "want": ["1. About Alumnx AI Labs", "2. About Vijender Pochampally", "Background"]},
+  {"q": "Where is your office?", "want": ["What we do"]},
+  {"q": "What time are the live sessions of the Accelerator?", "want": ["3.1 AI FDE Accelerator", "How the week works"]},
+  {"q": "When are the Talent Hunt live sessions?", "want": ["Why join", "Deliverables"]},
+  {"q": "What is taught in week 4?", "want": ["Week 4"]},
+  {"q": "Do you guarantee a job?", "want": ["The two plans"]},
+  {"q": "Difference between Standard and Placement Support plans", "want": ["The two plans"]},
+  {"q": "What does the mentorship for senior professionals include?", "want": ["What is included", "3.2 Personalised AI Mentorship for Senior Professionals"]},
+  {"q": "Tell me about Naveen Hemanth", "want": ["Naveen Hemanth"]},
+  {"q": "List all success stories", "want": ["Overview of all stories"]},
+  {"q": "What do Talent Hunt winners get?", "want": ["Prizes"]},
+  {"q": "How do I prepare for AI interviews?", "want": ["4.6 Interview preparation"]},
+  {"q": "What is the difference between an AI engineer and an ML engineer?", "want": ["4.1 Know the roles"]},
+  {"q": "drone project", "want": ["5.5 Autonomous solar-powered drone for farm yield detection"]},
+  {"q": "Are there any TA hours for doubts?", "want": ["How the week works"]}
+]
