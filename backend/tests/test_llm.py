@@ -9,6 +9,7 @@ from google.genai import errors, types
 
 from app import auth, chat_store, config, llm
 from app.db import connect
+from app.rate_limit import RateLimiter
 
 SETTINGS = types.GenerateContentConfig()
 
@@ -29,6 +30,10 @@ def fake_client(monkeypatch, *results):
 
     monkeypatch.setattr(llm, "client", lambda: NS(models=NS(generate_content=call, embed_content=call)))
     monkeypatch.setattr(llm.time, "sleep", lambda _: None)
+    clock = NS(now=0.0)
+    monkeypatch.setattr(llm, "limiter", RateLimiter(
+        100, 4, 20, lambda: clock.now, lambda s: setattr(clock, "now", clock.now + s)))
+    llm.limiter.test_clock = clock
     return queue
 
 
@@ -79,14 +84,21 @@ def test_busy_service_is_retried(monkeypatch, network_error):
     assert not left and len(rows()) == 1
 
 
+def test_too_many_requests_pauses_everyone_before_retrying(monkeypatch):
+    left = fake_client(monkeypatch, api_error(429, "Limit is 30 requests per minute"), reply(prompt_token_count=1))
+    llm.generate("answer", "hi", SETTINGS)
+    assert not left and llm.limiter.test_clock.now == llm.PAUSE_AFTER_429
+
+
 @pytest.mark.parametrize("error, words, calls_left", [
     (api_error(429, "Monthly budget used up"), "budget", 2),
     (api_error(401, "bad key sk-secret"), "could not process", 2),
     (api_error(502), "busy", 0),
 ])
-def test_errors_become_safe_messages(monkeypatch, error, words, calls_left):
+def test_errors_become_safe_messages(monkeypatch, caplog, error, words, calls_left):
     left = fake_client(monkeypatch, error, api_error(502), api_error(502))
     with pytest.raises(llm.LLMError) as caught:
         llm.generate("answer", "hi", SETTINGS)
     assert words in str(caught.value) and "sk-" not in str(caught.value)
     assert len(left) == calls_left
+    assert f"Gemini error {error.code}" in caplog.text and "sk-" not in caplog.text

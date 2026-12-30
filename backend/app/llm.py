@@ -1,4 +1,5 @@
 """The only place that talks to Gemini. Every call is logged with its cost."""
+import logging
 import threading
 import time
 from dataclasses import dataclass
@@ -13,8 +14,11 @@ from .db import connect, now
 from .rate_limit import Busy, RateLimiter
 
 RETRY_DELAYS = (2, 6)  # seconds; used only when the service is busy
+PAUSE_AFTER_429 = 15   # seconds for all requests; quick retries would only be refused too
 # The Gemini SDK uses httpx2 when it is installed (mcp installs it), else httpx.
 NETWORK_ERRORS = (httpx.TransportError, httpx2.TransportError)
+
+log = logging.getLogger(__name__)
 
 _client: genai.Client | None = None
 _client_lock = threading.Lock()
@@ -91,21 +95,29 @@ def embed(step: str, texts: list[str], task_type: str,
 
 def _with_retry(call):
     for delay in (*RETRY_DELAYS, None):
+        too_many = False
         try:
             with limiter.slot():
                 return call()
         except Busy:
+            log.warning("Gemini call refused by our own rate limiter")
             raise LLMError("The assistant is busy. Please try again in a minute.") from None
         except errors.APIError as error:
+            # Only the code: the message can contain part of the key.
+            log.warning("Gemini error %s", error.code)
             if error.code == 429 and "budget" in str(error).lower():
                 raise LLMError("The assistant has used its budget for this month.") from None
+            if error.code == 429:
+                too_many = True
+                limiter.pause(PAUSE_AFTER_429)
             if error.code not in (429, 500, 502, 503, 504):
                 raise LLMError("The assistant could not process this request.") from None
-        except NETWORK_ERRORS:
-            pass
+        except NETWORK_ERRORS as error:
+            log.warning("Gemini network error %s", type(error).__name__)
         if delay is None:
             raise LLMError("The assistant is busy. Please try again in a minute.")
-        time.sleep(delay)
+        if not too_many:
+            time.sleep(delay)
 
 
 def _log(step, model, context, started, *, input_tokens, cached_tokens, output_tokens, is_estimate):

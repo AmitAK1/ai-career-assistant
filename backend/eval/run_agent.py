@@ -1,7 +1,8 @@
 """Ask the live agent real questions and check each answer.
 
 Run from backend/:  python -m eval.run_agent 1     (batch number)
-Wait a minute between batches: the key allows 30 requests a minute.
+The key allows 30 requests a minute, shared with the live site, so a batch can
+take a minute or two.
 """
 import json
 import sys
@@ -43,6 +44,7 @@ def run(case):
 if __name__ == "__main__":
     cases = json.loads((Path(__file__).parent / "agent_cases.json").read_text(encoding="utf-8"))
     cases = [c for c in cases if c["batch"] == int(sys.argv[1])]
+    llm.limiter.max_wait = 90  # wait for a free place instead of reporting "busy"
     db.init()
     knowledge.ensure_index()
     with ThreadPoolExecutor(4) as pool:

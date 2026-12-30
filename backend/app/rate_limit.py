@@ -15,6 +15,7 @@ class RateLimiter:
         self.per_minute, self.max_wait = per_minute, max_wait
         self.clock, self.sleep = clock, sleep
         self.starts = deque()  # start times of requests in the last minute
+        self.paused_until = float("-inf")
         self.lock = threading.Lock()
         self.parallel = threading.BoundedSemaphore(parallel)
 
@@ -33,10 +34,17 @@ class RateLimiter:
         finally:
             self.parallel.release()
 
+    def pause(self, seconds: float) -> None:
+        """Hold back every request, after the service says we sent too many."""
+        with self.lock:
+            self.paused_until = max(self.paused_until, self.clock() + seconds)
+
     def _reserve(self) -> float:
         """Take a place and return 0, or return the seconds until one is free."""
         with self.lock:
             current = self.clock()
+            if current < self.paused_until:
+                return self.paused_until - current
             while self.starts and current - self.starts[0] >= 60:
                 self.starts.popleft()
             if len(self.starts) < self.per_minute:

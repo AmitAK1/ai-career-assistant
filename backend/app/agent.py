@@ -38,7 +38,8 @@ TOOLS = types.Tool(function_declarations=[
     _tool("send_reply", "Send the final reply to the user. Always call this last, on its own.",
           {"kind": {"type": "string", "enum": ["knowledge", "jobs", "not_available", "other"],
                     "description": "knowledge: answered from sections. jobs: about job results. "
-                                   "not_available: the sections do not contain the answer. "
+                                   "not_available: the sections do not mention what was asked. If your text would "
+                                   "say that something is not mentioned or not listed, this is the right kind. "
                                    "other: greeting, clarifying question or declined topic."},
            "text": {"type": "string", "description": "The message to the user"},
            "section_ids": {"type": "array", "items": {"type": "integer"},
@@ -82,12 +83,19 @@ def _memory_note(memory: str) -> list[types.Content]:
     return [types.Content(role="user", parts=[types.Part.from_text(text=note)])]
 
 
+def _without_failed_questions(messages: list[dict]) -> list[dict]:
+    """Drop questions that got no reply because of an error. Otherwise the model
+    answers them together with the new question."""
+    return [m for m, following in zip(messages, [*messages[1:], None])
+            if not (following and m["role"] == following["role"] == "user")]
+
+
 def answer(conversation_id: int, question_id: int, memory: str = "") -> Reply:
     turn = Turn(llm.CallContext(conversation_id, question_id))
     contents = _memory_note(memory) + [
         types.Content(role="user" if m["role"] == "user" else "model",
                       parts=[types.Part.from_text(text=m["text"])])
-        for m in chat_store.recent_messages(conversation_id)
+        for m in _without_failed_questions(chat_store.recent_messages(conversation_id))
     ]
     for step in range(MAX_STEPS):
         response = llm.generate("agent_first_step" if step == 0 else "agent_next_step",

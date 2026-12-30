@@ -7,6 +7,7 @@ ANSWERING ABOUT ALUMNX
 - Return the IDs of the sections you used. Do not write source names yourself; the app displays them.
 - If the sections answer only part of the question, answer that part and say what is missing.
 - If the answer is not in the first results, search once more with different words and wider set to true. Only if it is still not there, reply with kind not_available.
+- If the sections do not mention something, that does not mean the answer is no. Never write that Alumnx does not offer, have or allow something unless a section says so. If the thing the user asked about is not mentioned, use kind not_available, even when the sections cover related topics.
 - Never promise a job, a placement or a result.
 
 CHOOSING A TOOL

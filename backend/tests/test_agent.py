@@ -87,6 +87,12 @@ def test_reply_sent_together_with_a_search_is_held_back(ask):
     assert ask(SEARCH + [done], [done]).text == "ok"
 
 
+def test_failed_questions_are_not_answered_later():
+    chat = [("user", "failed 1"), ("user", "failed 2"), ("user", "a"), ("assistant", "b"), ("user", "now")]
+    kept = agent._without_failed_questions([{"role": r, "text": t} for r, t in chat])
+    assert [m["text"] for m in kept] == ["a", "b", "now"]
+
+
 def test_it_stops_after_the_step_limit(ask):
     with pytest.raises(llm.LLMError):
         ask(*[SEARCH] * agent.MAX_STEPS)

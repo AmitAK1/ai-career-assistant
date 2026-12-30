@@ -40,6 +40,15 @@ def test_gives_up_when_the_wait_is_too_long_and_frees_its_slot():
     use(limiter)
 
 
+def test_pause_holds_back_every_request():
+    time = FakeTime()
+    limiter = RateLimiter(10, 1, 20, time.clock, time.sleep)
+    limiter.pause(15)
+    use(limiter)
+    use(limiter)
+    assert time.now == 15
+
+
 def test_parallel_requests_are_capped():
     limiter = RateLimiter(100, 1, 0.05)
     entered, leave = threading.Event(), threading.Event()
