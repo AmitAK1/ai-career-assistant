@@ -1,5 +1,18 @@
-export type User = { id: number; username: string; is_admin: boolean };
-export type Job = { title: string; link: string; mode?: string; location?: string; experience?: string };
+export type User = { id: number; username: string; is_admin: boolean; has_resume?: boolean };
+export type Job = {
+  title: string;
+  link: string;
+  company?: string;
+  mode?: string;
+  location?: string;
+  experience?: string;
+  // Only for jobs matched to a resume:
+  fit?: "strong" | "partial";
+  reason?: string;
+  shared_skills?: string[];
+  missing_skills?: string[];
+  portal_match?: boolean;
+};
 export type Step = { step: string; calls: number; input_tokens: number; output_tokens: number; cost_usd: number };
 export type Usage = {
   input_tokens: number;
@@ -24,14 +37,14 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(path: string, body?: unknown): Promise<T> {
+function post(body: unknown): RequestInit {
+  return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
+async function call<T>(path: string, options: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, body === undefined ? {} : {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    response = await fetch(`/api${path}`, options);
   } catch {
     throw new ApiError(0, "No connection. Check your internet and try again.");
   }
@@ -49,9 +62,15 @@ export const PAGE_SIZE = 50;
 export const api = {
   me: () => call<User>("/me"),
   enter: (mode: "login" | "register", username: string, password: string) =>
-    call<User>(`/${mode}`, { username, password }),
-  logout: () => call<void>("/logout", {}),
+    call<User>(`/${mode}`, post({ username, password })),
+  logout: () => call<void>("/logout", post({})),
   messages: (beforeId?: number) => call<Message[]>(`/messages${beforeId ? `?before_id=${beforeId}` : ""}`),
-  send: (text: string) => call<Message>("/messages", { text }),
+  send: (text: string) => call<Message>("/messages", post({ text })),
+  uploadResume: (file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return call<Message>("/resume", { method: "POST", body });
+  },
+  deleteResume: () => call<void>("/resume", { method: "DELETE" }),
   conversationUsage: (id: number) => call<Usage>(`/conversations/${id}/usage`),
 };

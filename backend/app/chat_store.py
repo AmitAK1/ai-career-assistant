@@ -89,6 +89,15 @@ def usage_for_conversation(user_id: int, conversation_id: int) -> dict | None:
             "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0, "cost_inr": 0.0, "steps": []})
 
 
+def shown_job_links(user_id: int) -> frozenset[str]:
+    """Links of jobs this user has already seen."""
+    with connect() as db:
+        rows = db.execute(
+            """SELECT m.extra FROM messages m JOIN conversations c ON c.id = m.conversation_id
+               WHERE c.user_id = ? AND m.extra IS NOT NULL""", (user_id,)).fetchall()
+    return frozenset(job["link"] for row in rows for job in json.loads(row["extra"]).get("jobs", []))
+
+
 def log_unanswered(message_id: int) -> None:
     with connect() as db:
         db.execute("INSERT OR IGNORE INTO unanswered VALUES (?, ?)", (message_id, now().isoformat()))

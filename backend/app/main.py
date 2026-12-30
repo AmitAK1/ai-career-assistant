@@ -2,12 +2,12 @@
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import BackgroundTasks, Cookie, Depends, FastAPI, HTTPException, Response
+from fastapi import BackgroundTasks, Cookie, Depends, FastAPI, HTTPException, Response, UploadFile
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import agent, auth, chat_store, config, db, memory
-from .llm import LLMError
+from . import agent, auth, chat_store, config, db, jobs, matching, memory, resume
+from .llm import CallContext, LLMError
 
 COOKIE = "login"
 
@@ -78,7 +78,7 @@ def logout(response: Response, login: Annotated[str | None, Cookie()] = None):
 
 @app.get("/api/me")
 def me(user: User):
-    return user
+    return {**user, "has_resume": resume.read_profile(user["id"]) is not None}
 
 
 @app.get("/api/messages")
@@ -88,20 +88,68 @@ def messages(user: User, before_id: int | None = None):
 
 @app.post("/api/messages")
 def send_message(body: Question, user: User, background: BackgroundTasks):
-    if chat_store.messages_today(user["id"]) >= config.MESSAGES_PER_USER_PER_DAY:
-        raise HTTPException(429, "You have reached today's message limit. Please come back tomorrow.")
+    check_daily_limit(user)
     conversation_id, question_id = chat_store.add_user_message(user["id"], body.text.strip())
     # After a long gap this folds the previous conversation into the summary first.
     memory.update(user["id"], conversation_id)
     try:
-        reply = agent.answer(conversation_id, question_id, memory.read(user["id"]))
+        reply = agent.answer(user["id"], conversation_id, question_id, memory.read(user["id"]))
     except LLMError as error:
         raise HTTPException(503, str(error)) from None
-    extra = {"sources": reply.sources, "jobs": reply.jobs}
-    reply_id = chat_store.add_reply(conversation_id, question_id, reply.text, extra)
     background.add_task(memory.update, user["id"], conversation_id)
+    return save_reply(conversation_id, question_id, reply.text,
+                      {"sources": reply.sources, "jobs": reply.jobs})
+
+
+@app.post("/api/resume")
+def upload_resume(file: UploadFile, user: User):
+    """The file name is ignored on purpose: it often contains the person's name."""
+    check_daily_limit(user)
+    try:
+        text = resume.extract_text(file.file.read(resume.MAX_BYTES + 1))
+    except resume.ResumeError as error:
+        raise HTTPException(422, str(error)) from None
+    conversation_id, question_id = chat_store.add_user_message(user["id"], "Uploaded a resume")
+    context = CallContext(conversation_id, question_id)
+    try:
+        profile = resume.build_profile(text, context)
+        resume.save_profile(user["id"], profile)
+        found = matching.find_jobs(profile, context)
+        reply = resume_reply(profile, len(found))
+    except resume.ResumeError as error:
+        found, reply = [], str(error)
+    except jobs.JobsError as error:
+        found, reply = [], f"I have read your resume, but could not search for jobs. {error}"
+    except LLMError as error:
+        raise HTTPException(503, str(error)) from None
+    return save_reply(conversation_id, question_id, reply, {"sources": [], "jobs": found})
+
+
+@app.delete("/api/resume", status_code=204)
+def delete_resume_profile(user: User):
+    resume.save_profile(user["id"], None)
+
+
+def resume_reply(profile: resume.Profile, found: int) -> str:
+    years = f"{profile.years_experience:g} years of experience" if profile.years_experience else "Fresher"
+    summary = (f"I have read your resume.\n**Profile:** {profile.headline}\n**Experience:** {years}\n"
+               f"**Main skills:** {', '.join(profile.skills[:10])}\n")
+    if not found:
+        return summary + ("I did not find open jobs on Alumnx Jobs that fit this profile well right now. "
+                          "You can ask me to search for a specific role instead.")
+    return summary + (f"Here {'is the job' if found == 1 else f'are {found} jobs'} that fit best. You can also ask "
+                      "for more, or for a place or work mode.")
+
+
+def check_daily_limit(user: dict) -> None:
+    if chat_store.messages_today(user["id"]) >= config.MESSAGES_PER_USER_PER_DAY:
+        raise HTTPException(429, "You have reached today's message limit. Please come back tomorrow.")
+
+
+def save_reply(conversation_id: int, question_id: int, text: str, extra: dict) -> dict:
+    reply_id = chat_store.add_reply(conversation_id, question_id, text, extra)
     return {"id": reply_id, "conversation_id": conversation_id, "reply_to": question_id,
-            "role": "assistant", "text": reply.text, "extra": extra,
+            "role": "assistant", "text": text, "extra": extra,
             "usage": chat_store.usage_for_question(question_id)}
 
 

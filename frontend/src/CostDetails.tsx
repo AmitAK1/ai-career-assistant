@@ -6,6 +6,8 @@ const STEP_NAMES: Record<string, string> = {
   embed_query: "Search Knowledge Base",
   kb_index: "Prepare Knowledge Base (once)",
   memory: "Update memory",
+  resume_profile: "Read resume",
+  job_ranking: "Rank jobs",
 };
 
 const rupees = (value: number) => (value > 0 && value < 0.01 ? "under ₹0.01" : `₹${value.toFixed(2)}`);

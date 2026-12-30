@@ -20,7 +20,7 @@ def run(case):
     try:
         for text in case["turns"]:
             conversation, question = chat_store.add_user_message(user, text)
-            reply = agent.answer(conversation, question)
+            reply = agent.answer(user, conversation, question)
             chat_store.add_reply(conversation, question, reply.text)
             cost += chat_store.usage_for_question(question)["cost_usd"]
     except llm.LLMError as error:

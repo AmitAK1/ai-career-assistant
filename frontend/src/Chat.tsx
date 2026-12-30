@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, ApiError, PAGE_SIZE, type Message, type Usage, type User } from "./api";
 import { Bubble } from "./Bubble";
 import { CostTable } from "./CostDetails";
+import { ResumeDialog } from "./ResumeDialog";
 
 const SUGGESTIONS = ["What programs do you offer?", "What is the fee of the Accelerator?", "Show me AI Engineer jobs"];
 
@@ -20,6 +21,8 @@ export function Chat({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [chatCost, setChatCost] = useState<Usage>();
+  const [hasResume, setHasResume] = useState(!!user.has_resume);
+  const [resumeOpen, setResumeOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const heightBefore = useRef<number>(undefined); // set while older messages load
@@ -71,29 +74,53 @@ export function Chat({ user, onLogout }: { user: User; onLogout: () => void }) {
     }
   }
 
-  async function send(value: string) {
-    const text = value.trim();
-    if (!text || sending || !messages) return;
+  /** Show the user's message at once, run the request, then load the saved result. */
+  async function run(text: string, request: () => Promise<unknown>, onError?: () => void) {
+    if (sending || !messages) return;
     const before = messages;
     const temporary: Message = {
       id: -1, conversation_id: before.at(-1)?.conversation_id ?? 0, role: "user", text,
       extra: null, usage: null, created_at: new Date().toISOString(),
     };
     setMessages([...before, temporary]);
-    setDraft("");
     setError("");
     setChatCost(undefined);
     setSending(true);
     try {
-      await api.send(text);
+      await request();
       await reload(); // brings the saved question and answer with their real ids
     } catch (problem) {
       setMessages(before);
-      setDraft(text); // nothing typed is lost
+      onError?.();
       fail(problem);
     } finally {
       setSending(false);
       input.current?.focus();
+    }
+  }
+
+  function send(value: string) {
+    const text = value.trim();
+    if (!text) return;
+    setDraft("");
+    run(text, () => api.send(text), () => setDraft(text)); // nothing typed is lost
+  }
+
+  function uploadResume(file: File) {
+    setResumeOpen(false);
+    run("Uploaded a resume", async () => {
+      await api.uploadResume(file);
+      setHasResume((await api.me()).has_resume ?? false);
+    });
+  }
+
+  async function deleteResume() {
+    setResumeOpen(false);
+    try {
+      await api.deleteResume();
+      setHasResume(false);
+    } catch (problem) {
+      fail(problem);
     }
   }
 
@@ -152,6 +179,12 @@ export function Chat({ user, onLogout }: { user: User; onLogout: () => void }) {
                   </button>
                 </li>
               ))}
+              <li>
+                <button onClick={() => setResumeOpen(true)}
+                  className="w-full rounded-lg bg-brand px-3 py-2 text-left text-sm font-medium text-white hover:bg-[#064c44]">
+                  Upload my resume and find matching jobs
+                </button>
+              </li>
             </ul>
           </div>
         )}
@@ -186,6 +219,14 @@ export function Chat({ user, onLogout }: { user: User; onLogout: () => void }) {
 
       {error && <p role="alert" className="bg-red-50 px-4 py-2 text-sm text-red-800">{error}</p>}
       <form onSubmit={(e) => { e.preventDefault(); send(draft); }} className="flex items-end gap-2 bg-[#f0f2f1] px-3 py-2.5">
+        <button type="button" onClick={() => setResumeOpen(true)} disabled={sending || !messages}
+          aria-label="Upload resume" title="Upload resume"
+          className="grid size-11 shrink-0 place-items-center rounded-full text-gray-700 hover:bg-black/5 disabled:opacity-50">
+          <svg aria-hidden viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.8"
+            strokeLinecap="round" strokeLinejoin="round">
+            <path d="M20.5 11.5 12 20a5.5 5.5 0 0 1-7.8-7.8l8.9-8.9a3.7 3.7 0 0 1 5.2 5.2l-8.8 8.8a1.8 1.8 0 0 1-2.6-2.6l8-8" />
+          </svg>
+        </button>
         <textarea ref={input} value={draft} rows={1} maxLength={2000} aria-label="Message" placeholder="Type a message"
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -200,6 +241,10 @@ export function Chat({ user, onLogout }: { user: User; onLogout: () => void }) {
           Send
         </button>
       </form>
+      {resumeOpen && (
+        <ResumeDialog hasResume={hasResume} onFile={uploadResume} onDelete={deleteResume}
+          onClose={() => setResumeOpen(false)} />
+      )}
     </div>
   );
 }

@@ -40,7 +40,7 @@ def ask(monkeypatch):
         monkeypatch.setattr(llm, "generate", generate)
         user = auth.create_user("asha", "password1")
         run.question = chat_store.add_user_message(user, "What is the fee?")
-        reply = agent.answer(*run.question)
+        reply = agent.answer(user, *run.question)
         assert not queue, "the agent stopped early"
         return reply
 

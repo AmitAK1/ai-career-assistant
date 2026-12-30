@@ -11,7 +11,7 @@ from pathlib import Path
 
 from google.genai import types
 
-from . import chat_store, jobs, knowledge, llm
+from . import chat_store, jobs, knowledge, llm, matching, resume
 
 SYSTEM_PROMPT = (Path(__file__).parent / "system_prompt.txt").read_text(encoding="utf-8")
 NOT_AVAILABLE = ("I don't have that information in the Alumnx Knowledge Base. You can ask the team at "
@@ -34,7 +34,9 @@ TOOLS = types.Tool(function_declarations=[
           ["query"]),
     _tool("find_jobs_by_keyword", "Search open jobs on the Alumnx Jobs portal by role or skill.",
           {"keyword": {"type": "string", "description": "Short role or skill, e.g. React"}}, ["keyword"]),
-    _tool("find_jobs_by_resume", "Find open jobs that match the user's uploaded resume.", {}, []),
+    _tool("find_jobs_by_resume", "Find and rank open jobs that match the user's saved resume profile.",
+          {"preference": {"type": "string", "description": "What the user asked for, e.g. remote, Hyderabad"},
+           "more": {"type": "boolean", "description": "true if the user wants jobs not shown before"}}, []),
     _tool("send_reply", "Send the final reply to the user. Always call this last, on its own.",
           {"kind": {"type": "string", "enum": ["knowledge", "jobs", "not_available", "other"],
                     "description": "knowledge: answered from sections. jobs: about job results. "
@@ -69,6 +71,7 @@ class Reply:
 class Turn:
     """What happened so far while answering one question."""
     context: llm.CallContext
+    user_id: int
     sections: dict[int, str] = field(default_factory=dict)  # retrieved id -> source
     jobs: dict[str, dict] = field(default_factory=dict)     # link -> job
     searches: int = 0
@@ -90,8 +93,8 @@ def _without_failed_questions(messages: list[dict]) -> list[dict]:
             if not (following and m["role"] == following["role"] == "user")]
 
 
-def answer(conversation_id: int, question_id: int, memory: str = "") -> Reply:
-    turn = Turn(llm.CallContext(conversation_id, question_id))
+def answer(user_id: int, conversation_id: int, question_id: int, memory: str = "") -> Reply:
+    turn = Turn(llm.CallContext(conversation_id, question_id), user_id)
     contents = _memory_note(memory) + [
         types.Content(role="user" if m["role"] == "user" else "model",
                       parts=[types.Part.from_text(text=m["text"])])
@@ -128,15 +131,29 @@ def _run(name: str, args: dict, turn: Turn, alone: bool) -> dict | Reply:
             found = jobs.by_keyword(args["keyword"])
         except jobs.JobsError as error:
             return {"error": str(error)}
-        turn.jobs.update({job["link"]: job for job in found})
-        return {"jobs": [{k: v for k, v in job.items() if k != "link"} for job in found]}
+        return _jobs_for_model(found, turn)
     if name == "find_jobs_by_resume":
-        return {"error": "No resume profile yet. Ask the user to upload a PDF or Word resume."}
+        profile = resume.read_profile(turn.user_id)
+        if not profile:
+            return {"error": "No resume profile yet. Ask the user to upload a PDF or Word resume "
+                             "with the attach button next to the message box."}
+        skip = chat_store.shown_job_links(turn.user_id) if args.get("more") else frozenset()
+        try:
+            found = matching.find_jobs(profile, turn.context, args.get("preference") or "", skip)
+        except jobs.JobsError as error:
+            return {"error": str(error)}
+        return _jobs_for_model(found, turn)
     if name == "send_reply":
         if not alone:
             return {"error": "Read the other tool results first, then call send_reply on its own."}
         return _finish(args, turn)
     return {"error": "Unknown tool or missing input."}
+
+
+def _jobs_for_model(found: list[dict], turn: Turn) -> dict:
+    """Keep the jobs for the reply. The model sees them without links."""
+    turn.jobs.update({job["link"]: job for job in found})
+    return {"jobs": [{k: v for k, v in job.items() if k != "link"} for job in found]}
 
 
 def _finish(args: dict, turn: Turn) -> dict | Reply:
